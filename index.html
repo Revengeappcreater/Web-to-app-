@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Web → APK Builder</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0b0d11;
+      --surface:   #13161d;
+      --border:    #1f2430;
+      --accent:    #e8ff47;
+      --accent2:   #47c8ff;
+      --text:      #e4e6ef;
+      --muted:     #5a6070;
+      --error:     #ff5f5f;
+      --success:   #47ffb2;
+      --radius:    10px;
+      --mono:      'JetBrains Mono', monospace;
+      --sans:      'Syne', sans-serif;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    /* ── Noise Overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.5;
+    }
+
+    .wrap { max-width: 780px; margin: 0 auto; padding: 0 20px; position: relative; z-index: 1; }
+
+    /* ── Header ── */
+    header {
+      padding: 60px 0 40px;
+      border-bottom: 1px solid var(--border);
+    }
+    .badge {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(232,255,71,0.08);
+      border: 1px solid rgba(232,255,71,0.2);
+      padding: 4px 12px;
+      border-radius: 99px;
+      margin-bottom: 20px;
+    }
+    h1 {
+      font-size: clamp(2.2rem, 6vw, 3.6rem);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -1.5px;
+      margin-bottom: 14px;
+    }
+    h1 span { color: var(--accent); }
+    .subtitle {
+      color: var(--muted);
+      font-size: 1rem;
+      max-width: 520px;
+    }
+
+    /* ── Steps Bar ── */
+    .steps-bar {
+      display: flex;
+      gap: 0;
+      margin: 36px 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .step-tab {
+      flex: 1;
+      padding: 12px 6px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      color: var(--muted);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      cursor: pointer;
+      transition: all 0.2s;
+      user-select: none;
+    }
+    .step-tab:last-child { border-right: none; }
+    .step-tab.active {
+      color: var(--bg);
+      background: var(--accent);
+    }
+    .step-tab.done {
+      color: var(--success);
+      background: rgba(71,255,178,0.06);
+    }
+    .step-tab .num {
+      display: block;
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    /* ── Cards / Panels ── */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      margin-bottom: 16px;
+      display: none;
+    }
+    .panel.active { display: block; animation: fadeUp 0.3s ease; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .panel-title {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .panel-title .icon {
+      width: 28px; height: 28px;
+      background: rgba(232,255,71,0.1);
+      border: 1px solid rgba(232,255,71,0.2);
+      border-radius: 6px;
+      display: grid; place-items: center;
+      font-size: 14px;
+    }
+
+    /* ── Form Fields ── */
+    .field { margin-bottom: 18px; }
+    label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 7px;
+    }
+    label span { color: var(--error); margin-left: 3px; }
+    input, select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 13px;
+      padding: 11px 14px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    input:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(232,255,71,0.1);
+    }
+    input.error { border-color: var(--error); }
+    .hint {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 5px;
+    }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media(max-width: 520px) { .field-row { grid-template-columns: 1fr; } }
+
+    select option { background: var(--surface); }
+
+    /* ── Color Picker Row ── */
+    .color-row { display: flex; align-items: center; gap: 10px; }
+    .color-row input[type=color] {
+      width: 42px; height: 42px;
+      padding: 3px;
+      cursor: pointer;
+      border-radius: 7px;
+      flex-shrink: 0;
+    }
+    .color-row input[type=text] { flex: 1; }
+
+    /* ── Buttons ── */
+    .btn-row { display: flex; gap: 10px; margin-top: 24px; justify-content: flex-end; }
+    button {
+      font-family: var(--sans);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.3px;
+      padding: 11px 24px;
+      border-radius: 7px;
+      border: none;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--bg);
+    }
+    .btn-primary:hover { background: #f2ff70; transform: translateY(-1px); }
+    .btn-secondary {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { color: var(--text); border-color: var(--muted); }
+
+    /* ── Code Blocks ── */
+    .code-block {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      margin: 14px 0;
+    }
+    .code-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .code-filename {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.5px;
+    }
+    .copy-btn {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      background: transparent;
+      color: var(--accent);
+      border: 1px solid rgba(232,255,71,0.2);
+      padding: 4px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: all 0.15s;
+    }
+    .copy-btn:hover { background: rgba(232,255,71,0.08); }
+    .copy-btn.copied { color: var(--success); border-color: rgba(71,255,178,0.3); }
+    pre {
+      padding: 16px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.8;
+      color: #c8cdd8;
+    }
+    pre .key   { color: var(--accent2); }
+    pre .val   { color: var(--accent); }
+    pre .str   { color: #a8e6cf; }
+    pre .cmt   { color: var(--muted); font-style: italic; }
+    pre .cmd   { color: var(--accent); }
+
+    /* ── Step sections in result ── */
+    .step-section { margin-bottom: 28px; }
+    .step-section h3 {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-family: var(--mono);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .step-section h3::before {
+      content: '';
+      display: block;
+      width: 20px; height: 1px;
+      background: var(--accent);
+    }
+
+    /* ── Info Boxes ── */
+    .info-box {
+      background: rgba(71,200,255,0.05);
+      border: 1px solid rgba(71,200,255,0.15);
+      border-radius: 8px;
+      padding: 14px 16px;
+      font-size: 13px;
+      color: #a0cfe0;
+      margin: 12px 0;
+      line-height: 1.7;
+    }
+    .warn-box {
+      background: rgba(255,200,70,0.05);
+      border: 1px solid rgba(255,200,70,0.15);
+      border-radius: 8px;
+      padding: 14px 16px;
+      font-size: 13px;
+      color: #d4b06a;
+      margin: 12px 0;
+    }
+
+    /* ── Summary Card ── */
+    .summary-card {
+      background: rgba(232,255,71,0.04);
+      border: 1px solid rgba(232,255,71,0.12);
+      border-radius: 8px;
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(232,255,71,0.06);
+      font-size: 13px;
+    }
+    .summary-row:last-child { border-bottom: none; }
+    .summary-row .lbl { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+    .summary-row .val { color: var(--text); font-family: var(--mono); font-size: 12px; font-weight: 600; }
+
+    /* ── Footer ── */
+    footer {
+      border-top: 1px solid var(--border);
+      margin-top: 60px;
+      padding: 28px 0;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* ── Validation error msg ── */
+    .err-msg {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--error);
+      margin-top: 5px;
+      display: none;
+    }
+
+    /* ── Size badge ── */
+    .size-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(71,255,178,0.08);
+      border: 1px solid rgba(71,255,178,0.2);
+      color: var(--success);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 99px;
+      margin-bottom: 18px;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <header>
+    <div class="badge">Free Tool · No Backend Needed</div>
+    <h1>Wrap Your Site<br>Into an <span>Android APK</span></h1>
+    <p class="subtitle">Generate all the config files to turn any GitHub Pages URL into a lightweight native app using Capacitor's WebView. Final APK stays under 10 MB.</p>
+  </header>
+
+  <!-- Steps Bar -->
+  <div class="steps-bar" id="stepsBar">
+    <div class="step-tab active" data-step="1" onclick="goToStep(1)">
+      <span class="num">1</span>URL
+    </div>
+    <div class="step-tab" data-step="2" onclick="goToStep(2)">
+      <span class="num">2</span>App Info
+    </div>
+    <div class="step-tab" data-step="3" onclick="goToStep(3)">
+      <span class="num">3</span>Style
+    </div>
+    <div class="step-tab" data-step="4" onclick="goToStep(4)">
+      <span class="num">4</span>Get Files
+    </div>
+  </div>
+
+  <!-- STEP 1: URL -->
+  <div class="panel active" id="step1">
+    <div class="panel-title"><span class="icon">🌐</span> Your GitHub Pages URL</div>
+
+    <div class="field">
+      <label>GitHub Pages URL <span>*</span></label>
+      <input type="url" id="url" placeholder="https://username.github.io/my-project" autocomplete="off"/>
+      <div class="hint">Must start with https://</div>
+      <div class="err-msg" id="url-err">Please enter a valid https:// URL</div>
+    </div>
+
+    <div class="info-box">
+      💡 <strong>How it works:</strong> Instead of bundling your website files inside the APK, Capacitor points the native Android WebView directly to your live GitHub Pages URL. This keeps the APK tiny (&lt; 10 MB) and your app always shows the latest version of your site.
+    </div>
+
+    <div class="btn-row">
+      <button class="btn-primary" onclick="nextStep(1)">Next: App Info →</button>
+    </div>
+  </div>
+
+  <!-- STEP 2: App Info -->
+  <div class="panel" id="step2">
+    <div class="panel-title"><span class="icon">📱</span> App Information</div>
+
+    <div class="field">
+      <label>App Name <span>*</span></label>
+      <input type="text" id="appName" placeholder="My Awesome App" maxlength="50"/>
+      <div class="err-msg" id="appName-err">App name is required</div>
+    </div>
+
+    <div class="field">
+      <label>Package ID <span>*</span></label>
+      <input type="text" id="packageId" placeholder="com.example.myapp" autocomplete="off"/>
+      <div class="hint">Reverse-domain style. Use only lowercase letters, numbers, dots.</div>
+      <div class="err-msg" id="packageId-err">Use format: com.yourname.appname</div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label>Version Name</label>
+        <input type="text" id="versionName" placeholder="1.0.0"/>
+      </div>
+      <div class="field">
+        <label>Version Code</label>
+        <input type="number" id="versionCode" placeholder="1" min="1" max="99999"/>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Screen Orientation</label>
+      <select id="orientation">
+        <option value="unspecified">Auto (follow device)</option>
+        <option value="portrait">Portrait only</option>
+        <option value="landscape">Landscape only</option>
+      </select>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn-secondary" onclick="goToStep(1)">← Back</button>
+      <button class="btn-primary" onclick="nextStep(2)">Next: Style →</button>
+    </div>
+  </div>
+
+  <!-- STEP 3: Style -->
+  <div class="panel" id="step3">
+    <div class="panel-title"><span class="icon">🎨</span> Visual Settings</div>
+
+    <div class="field-row">
+      <div class="field">
+        <label>Splash Screen Color</label>
+        <div class="color-row">
+          <input type="color" id="splashColorPicker" value="#0b0d11" oninput="syncColor('splash')"/>
+          <input type="text" id="splashColor" value="#0b0d11" placeholder="#0b0d11" maxlength="7" oninput="syncPicker('splash')"/>
+        </div>
+      </div>
+      <div class="field">
+        <label>Status Bar Color</label>
+        <div class="color-row">
+          <input type="color" id="statusColorPicker" value="#0b0d11" oninput="syncColor('status')"/>
+          <input type="text" id="statusColor" value="#0b0d11" placeholder="#0b0d11" maxlength="7" oninput="syncPicker('status')"/>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Allow Mixed Content (HTTP on HTTPS)</label>
+      <select id="mixedContent">
+        <option value="false">No — keep it secure (recommended)</option>
+        <option value="true">Yes — allow HTTP assets</option>
+      </select>
+      <div class="hint">Only enable this if your GitHub Pages site loads resources over HTTP.</div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn-secondary" onclick="goToStep(2)">← Back</button>
+      <button class="btn-primary" onclick="nextStep(3)">Generate Files →</button>
+    </div>
+  </div>
+
+  <!-- STEP 4: Generated Files -->
+  <div class="panel" id="step4">
+    <div class="panel-title"><span class="icon">⚡</span> Your Generated Files</div>
+
+    <div class="size-pill">✓ Estimated APK size: 3–6 MB (well under 10 MB)</div>
+
+    <div class="summary-card" id="summaryCard"></div>
+
+    <!-- File 1 -->
+    <div class="step-section">
+      <h3>Step 1 — Run these commands first</h3>
+      <div class="info-box">Open your terminal, create a new folder, and run the commands below. You need <strong>Node.js 18+</strong> and <strong>Android Studio</strong> installed.</div>
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-filename">terminal</span>
+          <button class="copy-btn" onclick="copyCode('cmd1')">Copy</button>
+        </div>
+        <pre id="cmd1"></pre>
+      </div>
+    </div>
+
+    <!-- File 2 -->
+    <div class="step-section">
+      <h3>Step 2 — Save this as capacitor.config.json</h3>
+      <div class="info-box">This is the most important file. It tells Capacitor to load your GitHub Pages URL instead of bundling any web files — that's what keeps the APK small.</div>
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-filename">capacitor.config.json</span>
+          <button class="copy-btn" onclick="copyCode('capConfig')">Copy</button>
+        </div>
+        <pre id="capConfig"></pre>
+      </div>
+    </div>
+
+    <!-- File 3 -->
+    <div class="step-section">
+      <h3>Step 3 — Replace android/app/build.gradle with this</h3>
+      <div class="info-box">This enables R8 code shrinking, strips unused resources, and builds only for arm64 devices — the three biggest size optimizations.</div>
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-filename">android/app/build.gradle</span>
+          <button class="copy-btn" onclick="copyCode('buildGradle')">Copy</button>
+        </div>
+        <pre id="buildGradle"></pre>
+      </div>
+    </div>
+
+    <!-- File 4 -->
+    <div class="step-section">
+      <h3>Step 4 — Build & install</h3>
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-filename">terminal</span>
+          <button class="copy-btn" onclick="copyCode('cmd2')">Copy</button>
+        </div>
+        <pre id="cmd2"></pre>
+      </div>
+      <div class="warn-box">⚠️ <strong>Signing for release:</strong> The commands above build a debug APK. To publish to the Play Store you'll need to <a href="https://developer.android.com/studio/publish/app-signing" target="_blank" style="color:inherit">create a release keystore</a> and sign the APK.</div>
+    </div>
+
+    <div class="btn-row" style="justify-content:space-between; flex-wrap:wrap; gap:10px;">
+      <button class="btn-secondary" onclick="goToStep(3)">← Back &amp; Edit</button>
+      <button class="btn-primary" onclick="downloadAll()">⬇ Download All Files as ZIP</button>
+    </div>
+  </div>
+
+</div><!-- /wrap -->
+
+<footer><div class="wrap">Built with Capacitor + native WebView · Zero backend · Host free on GitHub Pages</div></footer>
+
+<!-- JSZip for download -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<script>
+  let currentStep = 1;
+
+  // ─── Navigation ────────────────────────────────────────────────────────────
+  function goToStep(n) {
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.getElementById('step' + n).classList.add('active');
+    document.querySelectorAll('.step-tab').forEach(t => {
+      const s = parseInt(t.dataset.step);
+      t.classList.toggle('active', s === n);
+      t.classList.toggle('done', s < n);
+    });
+    currentStep = n;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function nextStep(from) {
+    if (!validate(from)) return;
+    if (from === 3) generateFiles();
+    goToStep(from + 1);
+  }
+
+  // ─── Validation ────────────────────────────────────────────────────────────
+  function validate(step) {
+    let ok = true;
+    const show = (id, msg) => {
+      const el = document.getElementById(id + '-err');
+      if (el) { el.style.display = 'block'; el.textContent = msg; }
+      document.getElementById(id)?.classList.add('error');
+      ok = false;
+    };
+    const hide = (id) => {
+      const el = document.getElementById(id + '-err');
+      if (el) el.style.display = 'none';
+      document.getElementById(id)?.classList.remove('error');
+    };
+
+    if (step === 1) {
+      const url = v('url').trim();
+      if (!url || !url.startsWith('https://')) show('url', 'Please enter a valid https:// URL');
+      else hide('url');
+    }
+    if (step === 2) {
+      const name = v('appName').trim();
+      if (!name)
